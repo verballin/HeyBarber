@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
 import '../utils/app_routes.dart';
+import '../widgets/app_image.dart';
 import 'barber_list_screen.dart';
 import 'catalog_screen.dart';
 import 'live_tracking_screen.dart';
@@ -15,6 +16,8 @@ class CheckoutScreen extends StatefulWidget {
     super.key,
     this.serviceName,
     this.servicePrice = 0,
+    this.serviceImageUrl = '',
+    this.barberId,
     this.barberName,
     this.dateLabel,
     this.timeSlot,
@@ -23,6 +26,8 @@ class CheckoutScreen extends StatefulWidget {
 
   final String? serviceName;
   final int servicePrice;
+  final String serviceImageUrl;
+  final String? barberId;
   final String? barberName;
   final String? dateLabel;
   final String? timeSlot;
@@ -54,6 +59,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   late final List<SelectedProductItem> _products;
   String? _serviceName;
   int _servicePrice = 0;
+  String _serviceImageUrl = '';
+  String? _barberId;
   String? _barberName;
   String? _dateLabel;
   String? _timeSlot;
@@ -97,6 +104,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       rating: '-',
       duration: '-',
       description: '',
+      imageUrl: _serviceImageUrl,
     );
   }
 
@@ -106,6 +114,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _products = List<SelectedProductItem>.of(widget.initialProducts);
     _serviceName = widget.serviceName;
     _servicePrice = widget.servicePrice;
+    _serviceImageUrl = widget.serviceImageUrl;
+    if (_serviceImageUrl.trim().isEmpty && _serviceName != null) {
+      for (final service in AppState.instance.services) {
+        if (service.name == _serviceName) {
+          _serviceImageUrl = service.imageUrl;
+          break;
+        }
+      }
+    }
+    _barberId = widget.barberId;
     _barberName = widget.barberName;
     _dateLabel = widget.dateLabel;
     _timeSlot = widget.timeSlot;
@@ -300,6 +318,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     setState(() {
       _serviceName = pickedService.name;
       _servicePrice = pickedService.basePrice;
+      _serviceImageUrl = pickedService.imageUrl;
       _barberName = booking.barberName;
       _dateLabel = booking.dateLabel;
       _timeSlot = booking.timeSlot;
@@ -355,11 +374,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         );
         return;
       }
-      if (!AppState.instance.isSlotAvailable(
+      final available = await AppState.instance.isSlotAvailable(
         _barberName!,
         _dateLabel!,
         _timeSlot!,
-      )) {
+      );
+      if (!mounted) return;
+      if (!available) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -411,9 +432,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
               ),
               TextButton(
-                onPressed: () {
-                  AppState.instance.cancelActiveOrder();
+                onPressed: () async {
+                  await AppState.instance.cancelActiveOrder();
+                  if (!dialogContext.mounted) return;
                   Navigator.of(dialogContext).pop();
+                  if (!mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
@@ -503,58 +526,44 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       },
     );
 
-    await Future.delayed(const Duration(seconds: 2));
-    if (!mounted) {
-      return;
-    }
+    final barber = AppState.instance.barbers
+        .where((b) => b.name == _barberName)
+        .toList();
+    final resolvedBarberId = _barberId?.isNotEmpty == true
+        ? _barberId
+        : (barber.isNotEmpty ? barber.first.id : null);
+    final result = await AppState.instance.createOrder(
+      barberId: _hasService ? resolvedBarberId : null,
+      barberName: _hasService ? _barberName : null,
+      serviceName: _hasService ? _serviceName : null,
+      servicePrice: _hasService ? _servicePrice : 0,
+      dateLabel: _hasService ? _dateLabel : null,
+      timeSlot: _hasService ? _timeSlot : null,
+      products: _products,
+      deliveryMethod: _deliveryOption == DeliveryOption.titipBarber
+          ? 'titip_barber'
+          : 'kurir_reguler',
+      paymentMethod: _paymentLabel,
+      subtotal: _subtotal,
+      shippingFee: _shipping,
+      totalAmount: _total,
+    );
 
-    if (_hasService &&
-        !AppState.instance.isSlotAvailable(
-          _barberName!,
-          _dateLabel!,
-          _timeSlot!,
-        )) {
-      Navigator.of(context, rootNavigator: true).pop();
-      _isProcessing = false;
-      if (!mounted) {
-        return;
-      }
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+    _isProcessing = false;
+
+    if (result != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Jadwal yang dipilih sudah tidak tersedia. '
-            'Silakan pilih jadwal lain.',
-          ),
-        ),
+        SnackBar(content: Text(result)),
       );
       return;
     }
 
-    if (_hasService) {
-      AppState.instance.bookSlot(_barberName!, _dateLabel!, _timeSlot!);
-    }
-
-    final ActiveOrder order = ActiveOrder(
-      barberName: _hasService ? _barberName : null,
-      dateLabel: _hasService ? _dateLabel : null,
-      timeSlot: _hasService ? _timeSlot : null,
-      serviceName: _hasService
-          ? _serviceName!
-          : (_products.isNotEmpty
-                ? _products.first.product.name
-                : 'Pesanan Produk'),
-      items: items,
-      totalFormatted: _formatRupiah(_total),
-      paymentMethod: _paymentLabel,
-      createdAt: DateTime.now(),
-    );
-    AppState.instance.setActiveOrder(order);
-
-    Navigator.of(context, rootNavigator: true).pop();
     Navigator.of(context).push(
       AppRoutes.pushSmooth(
         LiveTrackingScreen(
-          barberName: order.barberName ?? 'Kurir Reguler',
+          barberName: _hasService ? (_barberName ?? 'Barber') : 'Kurir Reguler',
           items: items,
         ),
       ),
@@ -677,6 +686,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           name: _serviceName!,
           subtitle: _scheduleLabel,
           price: _servicePrice,
+          imageUrl: _serviceImageUrl,
           onChangeSchedule: _handleChangeSchedule,
         ),
       );
@@ -688,6 +698,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           name: item.product.name,
           subtitle: '${item.product.brand} \u00B7 ${item.selectedVariant}',
           price: item.product.price,
+          imageUrl: item.product.imageUrl,
           onRemove: () => _removeProduct(item),
         ),
       );
@@ -788,14 +799,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           Container(
             width: 44,
             height: 44,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: _selectedFill,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
-              Icons.inventory_2_outlined,
-              size: 20,
-              color: _placeholderIcon,
+            child: AppImage(
+              source: product.imageUrl,
+              fit: BoxFit.cover,
+              placeholder: const Icon(
+                Icons.inventory_2_outlined,
+                size: 20,
+                color: _placeholderIcon,
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -864,13 +880,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     required String name,
     required String subtitle,
     required int price,
+    String imageUrl = '',
     VoidCallback? onRemove,
     VoidCallback? onChangeSchedule,
   }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildPlaceholder(icon),
+        _buildPlaceholder(icon, imageUrl: imageUrl),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -950,15 +967,23 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  Widget _buildPlaceholder(IconData icon) {
+  Widget _buildPlaceholder(IconData icon, {String imageUrl = ''}) {
+    final bool hasImage = imageUrl.trim().isNotEmpty;
     return Container(
       width: 48,
       height: 48,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: _placeholderFill,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(icon, size: 22, color: _placeholderIcon),
+      child: hasImage
+          ? AppImage(
+              source: imageUrl,
+              fit: BoxFit.cover,
+              placeholder: Icon(icon, size: 22, color: _placeholderIcon),
+            )
+          : Icon(icon, size: 22, color: _placeholderIcon),
     );
   }
 

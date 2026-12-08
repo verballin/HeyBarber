@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
 import '../utils/app_routes.dart';
+import '../widgets/app_image.dart';
 import 'barber_list_screen.dart';
 import 'checkout_screen.dart';
 
@@ -203,20 +204,20 @@ class ProductDetailScreen extends StatefulWidget {
 }
 
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
-  static const Color _background = Color(0xFFEBEBEB);
+  static const Color _background = Color(0xFFFAFAF7);
   static const Color _surface = Color(0xFFFFFFFF);
+  static const Color _heroFill = Color(0xFF2C2C2C);
+  static const Color _thumbFill = Color(0xFF3D3D3D);
   static const Color _primaryText = Color(0xFF1C1917);
   static const Color _mutedText = Color(0xFF78716C);
   static const Color _eyebrow = Color(0xFFA1988E);
-  static const Color _border = Color(0xFFD6D6D6);
+  static const Color _border = Color(0xFFE0D9CE);
   static const Color _rule = Color(0xFFE8E2D9);
   static const Color _noteBg = Color(0xFFF5F2ED);
   static const Color _button = Color(0xFF6B6B6B);
   static const Color _backPill = Color(0xFFB2B2B2);
-  static const Color _heroFill = Color(0xFFC8C3B8);
-  static const Color _thumbFill = Color(0xFFD6D6D6);
 
-  int _selectedPhoto = 0;
+  int _selectedImageIndex = 0;
   late String _selectedVariant;
 
   @override
@@ -340,6 +341,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Widget _buildHero(BuildContext context) {
+    final images = widget.product.images;
+    final safeIndex = images.isEmpty
+        ? 0
+        : _selectedImageIndex.clamp(0, images.length - 1);
+    final mainSource = images.isEmpty ? widget.product.imageUrl : images[safeIndex];
+
     return SizedBox(
       height: 280,
       width: double.infinity,
@@ -348,11 +355,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         children: [
           Container(
             color: _heroFill,
-            child: const Center(
-              child: Icon(
-                Icons.inventory_2_outlined,
-                size: 64,
-                color: Color(0x33FFFFFF),
+            child: AppImage(
+              source: mainSource,
+              fit: BoxFit.cover,
+              placeholder: const Center(
+                child: Icon(
+                  Icons.inventory_2_outlined,
+                  size: 64,
+                  color: Color(0x33FFFFFF),
+                ),
               ),
             ),
           ),
@@ -401,9 +412,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             bottom: 14,
             child: Row(
               children: [
-                for (var i = 0; i < 3; i++) ...[
-                  _buildThumbnail(i),
-                  if (i != 2) const SizedBox(width: 8),
+                for (var i = 0; i < images.length && i < 3; i++) ...[
+                  _buildThumbnail(i, images[i]),
+                  if (i != (images.length < 3 ? images.length - 1 : 2))
+                    const SizedBox(width: 8),
                 ],
               ],
             ),
@@ -413,14 +425,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
-  Widget _buildThumbnail(int index) {
-    final bool selected = _selectedPhoto == index;
+  Widget _buildThumbnail(int index, String source) {
+    final bool selected = _selectedImageIndex == index;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _selectedPhoto = index),
+      onTap: () => setState(() => _selectedImageIndex = index),
       child: Container(
         width: 44,
         height: 44,
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: _thumbFill,
           borderRadius: BorderRadius.circular(8),
@@ -429,10 +442,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             width: selected ? 2 : 1,
           ),
         ),
-        child: const Icon(
-          Icons.inventory_2_outlined,
-          size: 20,
-          color: Color(0xFFA8A099),
+        child: AppImage(
+          source: source,
+          fit: BoxFit.cover,
+          placeholder: const Icon(
+            Icons.inventory_2_outlined,
+            size: 20,
+            color: Color(0xFFA8A099),
+          ),
         ),
       ),
     );

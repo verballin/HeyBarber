@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
+import '../state/app_state.dart';
 import '../utils/app_routes.dart';
-import 'home_screen.dart';
 import 'barber_own_profile_screen.dart';
+import 'home_screen.dart';
 import 'register_screen.dart';
 
 enum LoginRole { pelanggan, mitraBarber }
@@ -26,41 +27,72 @@ class _LoginScreenState extends State<LoginScreen> {
   static const Color _dividerText = Color(0xFFA1988E);
   static const Color _primaryButton = Color(0xFF6B6B6B);
 
-  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
 
   LoginRole _selectedRole = LoginRole.pelanggan;
   bool _obscurePassword = true;
+  bool _loading = false;
 
   @override
   void dispose() {
-    _phoneController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _handleLogin() {
-    if (_selectedRole == LoginRole.pelanggan) {
+  Future<void> _handleLogin() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    if (email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Email dan kata sandi wajib diisi')),
+      );
+      return;
+    }
+    setState(() => _loading = true);
+    final error = await AppState.instance.login(email: email, password: password);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    final isBarber = AppState.instance.isBarber;
+    final wantsBarber = _selectedRole == LoginRole.mitraBarber;
+    if (wantsBarber && !isBarber) {
+      await AppState.instance.logout();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Akun ini bukan akun mitra barber.')),
+      );
+      return;
+    }
+    if (!wantsBarber && isBarber) {
+      // barber logged in from customer tab - still allow, route to barber
       Navigator.of(context).pushReplacement(
-        AppRoutes.pushSmooth(const HomeScreen()),
+        AppRoutes.pushSmooth(const BarberOwnProfileScreen()),
+      );
+      return;
+    }
+    if (isBarber) {
+      Navigator.of(context).pushReplacement(
+        AppRoutes.pushSmooth(const BarberOwnProfileScreen()),
       );
     } else {
       Navigator.of(context).pushReplacement(
-        AppRoutes.pushSmooth(const BarberOwnProfileScreen()),
+        AppRoutes.pushSmooth(const HomeScreen()),
       );
     }
   }
 
   void _handleGoogleLogin() {
-    // TODO: Implement Google sign-in
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Login Google akan segera hadir')),
     );
   }
 
-  void _handleForgotPassword() {
-    // TODO: Navigate to forgot password flow
-  }
+  void _handleForgotPassword() {}
 
   void _handleRegister() {
     Navigator.of(context).push(
@@ -94,12 +126,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     _buildRoleSelector(),
                     const SizedBox(height: 20),
-                    _buildFieldLabel('Nomor WhatsApp'),
+                    _buildFieldLabel('Email'),
                     const SizedBox(height: 8),
                     _buildTextField(
-                      controller: _phoneController,
-                      hint: '08xx xxxx xxxx',
-                      keyboardType: TextInputType.phone,
+                      controller: _emailController,
+                      hint: 'nama@email.com',
+                      keyboardType: TextInputType.emailAddress,
                     ),
                     const SizedBox(height: 16),
                     _buildFieldLabel('Kata sandi'),
@@ -361,18 +393,27 @@ class _LoginScreenState extends State<LoginScreen> {
           color: _primaryButton,
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
-            onTap: _handleLogin,
+            onTap: _loading ? null : _handleLogin,
             borderRadius: BorderRadius.circular(16),
             child: Center(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 14,
-                  height: 20 / 14,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
+              child: _loading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation(Colors.white),
+                      ),
+                    )
+                  : Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 20 / 14,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
             ),
           ),
         ),

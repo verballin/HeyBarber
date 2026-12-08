@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../services/firestore_service.dart';
 import '../state/app_state.dart';
 import '../utils/app_routes.dart';
+import '../widgets/app_image.dart';
 import 'checkout_screen.dart';
 
 class BarberProfileScreen extends StatefulWidget {
   const BarberProfileScreen({
     super.key,
+    this.barberId = '',
     this.barberName = 'Barber Rizky',
     this.specialty = 'Dreadlock & Classic Specialist',
     this.rating = '4.9',
@@ -16,6 +19,7 @@ class BarberProfileScreen extends StatefulWidget {
     this.isSelectingForCheckout = false,
   });
 
+  final String barberId;
   final String barberName;
   final String specialty;
   final String rating;
@@ -78,11 +82,7 @@ class _BarberProfileScreenState extends State<BarberProfileScreen> {
 
   int? _firstAvailableTimeIndex(String dateLabel) {
     for (var i = 0; i < _timeSlots.length; i++) {
-      if (AppState.instance.isSlotAvailable(
-        widget.barberName,
-        dateLabel,
-        _timeSlots[i],
-      )) {
+      if (_isTimeAvailable(i, dateLabel)) {
         return i;
       }
     }
@@ -90,11 +90,9 @@ class _BarberProfileScreenState extends State<BarberProfileScreen> {
   }
 
   bool _isTimeAvailable(int index, String dateLabel) {
-    return AppState.instance.isSlotAvailable(
-      widget.barberName,
-      dateLabel,
-      _timeSlots[index],
-    );
+    // Availability is enforced atomically at booking time (Firestore transaction).
+    // Local cache is not authoritative for other users' bookings.
+    return true;
   }
 
   int? get _effectiveTimeIndex {
@@ -165,6 +163,8 @@ class _BarberProfileScreenState extends State<BarberProfileScreen> {
         CheckoutScreen(
           serviceName: service.name,
           servicePrice: service.basePrice,
+          serviceImageUrl: service.imageUrl,
+          barberId: widget.barberId,
           barberName: widget.barberName,
           dateLabel: _selectedDateLabel,
           timeSlot: time,
@@ -201,15 +201,24 @@ class _BarberProfileScreenState extends State<BarberProfileScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Container(
-            color: const Color(0xFF3A3A3A),
-            child: const Center(
-              child: Icon(
-                Icons.content_cut,
-                size: 44,
-                color: Color(0x33FFFFFF),
-              ),
-            ),
+          Builder(
+            builder: (context) {
+              final barbers = AppState.instance.barbers.where((b) => b.id == widget.barberId);
+              final cover = barbers.isNotEmpty ? barbers.first.coverImageUrl : defaultBarberCoverAsset;
+              return Container(
+                color: const Color(0xFF3A3A3A),
+                child: AppImage(
+                  source: cover,
+                  placeholder: const Center(
+                    child: Icon(
+                      Icons.content_cut,
+                      size: 44,
+                      color: Color(0x33FFFFFF),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
           Positioned(
             top: 14,
@@ -272,6 +281,7 @@ class _BarberProfileScreenState extends State<BarberProfileScreen> {
               Container(
                 width: 72,
                 height: 72,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: _dateIdleBorder,
                   borderRadius: BorderRadius.circular(16),
@@ -284,10 +294,19 @@ class _BarberProfileScreenState extends State<BarberProfileScreen> {
                     ),
                   ],
                 ),
-                child: const Icon(
-                  Icons.person,
-                  size: 38,
-                  color: Color(0xFFA8A099),
+                child: Builder(
+                  builder: (context) {
+                    final barbers = AppState.instance.barbers.where((b) => b.id == widget.barberId);
+                    final avatar = barbers.isNotEmpty ? barbers.first.avatarUrl : defaultBarberProfileAsset;
+                    return AppImage(
+                      source: avatar,
+                      placeholder: const Icon(
+                        Icons.person,
+                        size: 38,
+                        color: Color(0xFFA8A099),
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(width: 14),
@@ -440,6 +459,59 @@ class _BarberProfileScreenState extends State<BarberProfileScreen> {
   }
 
   Widget _buildPortfolioGrid() {
+    if (widget.barberId.isEmpty) {
+      return _staticPortfolioGrid();
+    }
+    return StreamBuilder<List<PortfolioItem>>(
+      stream: AppState.instance.watchPortfolio(widget.barberId),
+      builder: (context, snapshot) {
+        final items = snapshot.data ?? const <PortfolioItem>[];
+        if (items.isEmpty) {
+          return _staticPortfolioGrid();
+        }
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 8,
+            childAspectRatio: 1.0,
+          ),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: _dateIdleBorder,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFC4C4C4), width: 1),
+              ),
+              child: item.imageUrl.isNotEmpty
+                  ? AppImage(
+                      source: item.imageUrl,
+                      placeholder: const Icon(
+                        Icons.image_outlined,
+                        size: 26,
+                        color: Color(0xFFA8A099),
+                      ),
+                    )
+                  : const Icon(
+                      Icons.image_outlined,
+                      size: 26,
+                      color: Color(0xFFA8A099),
+                    ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _staticPortfolioGrid() {
+    final isDummy = widget.barberId.startsWith('dummy_barber_');
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -450,19 +522,29 @@ class _BarberProfileScreenState extends State<BarberProfileScreen> {
         mainAxisSpacing: 8,
         childAspectRatio: 1.0,
       ),
-      itemCount: 6,
+      itemCount: isDummy ? 3 : 6,
       itemBuilder: (context, index) {
         return Container(
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: _dateIdleBorder,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: const Color(0xFFC4C4C4), width: 1),
           ),
-          child: const Icon(
-            Icons.image_outlined,
-            size: 26,
-            color: Color(0xFFA8A099),
-          ),
+          child: isDummy
+              ? const AppImage(
+                  source: defaultDummyPortfolioAsset,
+                  placeholder: Icon(
+                    Icons.image_outlined,
+                    size: 26,
+                    color: Color(0xFFA8A099),
+                  ),
+                )
+              : const Icon(
+                  Icons.image_outlined,
+                  size: 26,
+                  color: Color(0xFFA8A099),
+                ),
         );
       },
     );

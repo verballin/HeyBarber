@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
 import '../utils/app_routes.dart';
+import '../widgets/app_image.dart';
 import 'barber_profile_screen.dart';
 import 'catalog_screen.dart';
 import 'customer_profile_screen.dart';
@@ -94,6 +95,7 @@ class _BarberListScreenState extends State<BarberListScreen> {
         .push<({String barberName, String dateLabel, String timeSlot})>(
           AppRoutes.pushSmooth(
             BarberProfileScreen(
+              barberId: barber.id,
               barberName: barber.name,
               specialty: barber.specialty,
               rating: barber.ratingLabel,
@@ -503,14 +505,18 @@ class _BarberCard extends StatelessWidget {
               Container(
                 width: 96,
                 height: 112,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: _photoBg,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
-                  Icons.person,
-                  size: 40,
-                  color: Color(0xFFB8B0A4),
+                child: AppImage(
+                  source: barber.avatarUrl,
+                  placeholder: const Icon(
+                    Icons.person,
+                    size: 40,
+                    color: Color(0xFFB8B0A4),
+                  ),
                 ),
               ),
               const SizedBox(width: 16),
@@ -572,31 +578,10 @@ class _BarberCard extends StatelessWidget {
                             color: _primaryText,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          barber.reviewsLabel,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            height: 16 / 12,
-                            fontWeight: FontWeight.w400,
-                            color: _metaText,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          '·',
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 16 / 12,
-                            color: _metaText,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            barber.distanceLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        if (barber.reviews > 0) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            barber.reviewsLabel,
                             style: const TextStyle(
                               fontSize: 12,
                               height: 16 / 12,
@@ -604,7 +589,33 @@ class _BarberCard extends StatelessWidget {
                               color: _metaText,
                             ),
                           ),
-                        ),
+                        ],
+                        if (barber.distanceLabel.trim().isNotEmpty &&
+                            barber.distanceLabel.trim() != '-') ...[
+                          const SizedBox(width: 6),
+                          const Text(
+                            '•',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 16 / 12,
+                              color: _metaText,
+                            ),
+                          ),
+                          SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              barber.distanceLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                height: 16 / 12,
+                                fontWeight: FontWeight.w400,
+                                color: _metaText,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 8),

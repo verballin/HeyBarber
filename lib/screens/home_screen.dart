@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
 import '../utils/app_routes.dart';
+import '../widgets/app_image.dart';
 import 'barber_list_screen.dart';
 import 'barber_profile_screen.dart';
 import 'catalog_screen.dart';
@@ -154,47 +155,54 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: _surface,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.black, width: 1),
-          ),
-          child: const Center(
-            child: Icon(Icons.person, size: 24, color: _mutedText),
-          ),
-        ),
-        SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Selamat datang',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: _mutedText),
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final name = AppState.instance.customerName;
+        final greeting = name.isNotEmpty ? 'Halo, ${name.split(' ').first}!' : 'Halo!';
+        return Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: _surface,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.black, width: 1),
               ),
-              SizedBox(height: 2),
-              Text(
-                'Halo, User!',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: _primaryText,
-                ),
+              child: const Center(
+                child: Icon(Icons.person, size: 24, color: _mutedText),
               ),
-            ],
-          ),
-        ),
-        _PointsPill(),
-      ],
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Selamat datang',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: _mutedText),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    greeting,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: _primaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const _PointsPill(),
+          ],
+        );
+      },
     );
   }
 }
@@ -252,97 +260,73 @@ class _PromoCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Stack(
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                flex: 58,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'PROMO AKTIF',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 1.0,
-                          color: _promoAccent,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Diskon 20%\ndicukur oleh\nBarber Spesialis',
-                          style: TextStyle(
-                            fontSize: 22,
-                            height: 1.2,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Berlaku s.d. 30 Sep 2026',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Color(0x80FFFFFF),
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      _PromoButton(onTap: onTap),
-                    ],
+          Expanded(
+            flex: 58,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'PROMO AKTIF',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.0,
+                      color: _promoAccent,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 6),
+                  const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Diskon 20%\ndicukur oleh\nBarber Spesialis',
+                      style: TextStyle(
+                        fontSize: 22,
+                        height: 1.2,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Berlaku s.d. 30 Sep 2026',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Color(0x80FFFFFF),
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  _PromoButton(onTap: onTap),
+                ],
               ),
-              const Expanded(
-                flex: 42,
-                child: ColoredBox(
-                  color: _photoPlaceholder,
-                  child: Center(
+            ),
+          ),
+          Expanded(
+            flex: 42,
+            child: ColoredBox(
+              color: _photoPlaceholder,
+              child: Image.asset(
+                'assets/images/promo_carousel.jpg',
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  return const Center(
                     child: Icon(
                       Icons.content_cut,
                       size: 56,
                       color: Color(0xFF6B6B6B),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
-            ],
-          ),
-          Positioned(
-            right: 14,
-            bottom: 14,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF9A9A9A),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ],
             ),
           ),
         ],
@@ -406,26 +390,32 @@ class _LayananSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _ServiceCard(
-                icon: Icons.content_cut_rounded,
-                title: 'Jasa Pangkas',
-                subtitle: '12 Barber aktif',
-                onTap: onJasaTap,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _ServiceCard(
-                icon: Icons.shopping_bag_outlined,
-                title: 'Toko Produk',
-                subtitle: '5+ produk',
-                onTap: onProdukTap,
-              ),
-            ),
-          ],
+        AnimatedBuilder(
+          animation: AppState.instance,
+          builder: (context, _) {
+            final appState = AppState.instance;
+            return Row(
+              children: [
+                Expanded(
+                  child: _ServiceCard(
+                    icon: Icons.content_cut_rounded,
+                    title: 'Jasa Pangkas',
+                    subtitle: '${appState.barbers.length} Barber aktif',
+                    onTap: onJasaTap,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _ServiceCard(
+                    icon: Icons.shopping_bag_outlined,
+                    title: 'Toko Produk',
+                    subtitle: '${appState.products.length} produk',
+                    onTap: onProdukTap,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -553,9 +543,11 @@ class _BarberTerbaikSection extends StatelessWidget {
                   Navigator.of(context).push(
                     AppRoutes.pushSmooth(
                       BarberProfileScreen(
+                        barberId: barber.id,
                         barberName: barber.name,
                         specialty: barber.specialty,
                         rating: barber.ratingLabel,
+                        reviewCount: barber.reviewsLabel,
                       ),
                     ),
                   );
@@ -602,8 +594,11 @@ class _BarberCard extends StatelessWidget {
               height: 128,
               width: double.infinity,
               color: _cardPlaceholder,
-              child: const Center(
-                child: Icon(Icons.person, size: 52, color: Color(0xFFB5B5B5)),
+              child: AppImage(
+                source: barber.avatarUrl,
+                placeholder: const Center(
+                  child: Icon(Icons.person, size: 52, color: Color(0xFFB5B5B5)),
+                ),
               ),
             ),
             Padding(

@@ -41,6 +41,8 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
   static const Color _backPill = Color(0xFFB2B2B2);
   static const Color _star = Color(0xFFF59E0B);
 
+  bool _isCancelling = false;
+
   void _handleBack(BuildContext context) {
     if (widget.isBarberView) {
       Navigator.of(context).pop();
@@ -113,14 +115,34 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
       },
     );
 
-    if (confirmed != true) {
+    if (confirmed != true || !mounted) {
       return;
     }
-    AppState.instance.cancelActiveOrder();
-    if (!mounted) {
-      return;
+    setState(() {
+      _isCancelling = true;
+    });
+    try {
+      await AppState.instance.cancelActiveOrder();
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (e, st) {
+      debugPrint('Cancel order failed: $e');
+      debugPrint('$st');
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal membatalkan pesanan. Coba lagi.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCancelling = false;
+        });
+      }
     }
-    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override
@@ -280,7 +302,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
               const SizedBox(height: 8),
               Center(
                 child: TextButton(
-                  onPressed: _handleCancelOrder,
+                  onPressed: _isCancelling ? null : _handleCancelOrder,
                   style: TextButton.styleFrom(
                     foregroundColor: _mutedText,
                     padding: const EdgeInsets.symmetric(
@@ -288,14 +310,23 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
                       vertical: 8,
                     ),
                   ),
-                  child: const Text(
-                    'Batalkan Pesanan',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
+                  child: _isCancelling
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: _mutedText,
+                          ),
+                        )
+                      : const Text(
+                          'Batalkan Pesanan',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
                 ),
               ),
             ],

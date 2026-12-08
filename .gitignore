@@ -44,6 +44,13 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Local secrets / signing / crash logs
+hs_err_pid*.log
+.env
+android/key.properties
+*.jks
+*.keystore
+
 docs/
 agents.md
 AGENTS.md

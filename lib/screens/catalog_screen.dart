@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
 import '../utils/app_routes.dart';
+import '../widgets/app_image.dart';
 import 'hairstyle_detail_screen.dart';
 import 'product_detail_screen.dart';
 
@@ -77,6 +78,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           rating: service.rating,
           duration: service.duration,
           description: service.description,
+          imageUrl: service.imageUrl,
         ),
       ),
     );
@@ -412,11 +414,15 @@ class _ServiceCard extends StatelessWidget {
                 height: 128,
                 width: double.infinity,
                 color: _placeholder,
-                child: const Center(
-                  child: Icon(
-                    Icons.content_cut,
-                    size: 40,
-                    color: Color(0xFF9A9A9A),
+                child: AppImage(
+                  source: service.imageUrl,
+                  fit: BoxFit.cover,
+                  placeholder: const Center(
+                    child: Icon(
+                      Icons.content_cut,
+                      size: 40,
+                      color: Color(0xFF9A9A9A),
+                    ),
                   ),
                 ),
               ),
@@ -521,11 +527,15 @@ class _ProductCard extends StatelessWidget {
                 height: 128,
                 width: double.infinity,
                 color: _placeholder,
-                child: const Center(
-                  child: Icon(
-                    Icons.inventory_2_outlined,
-                    size: 40,
-                    color: Color(0xFF9A9A9A),
+                child: AppImage(
+                  source: product.imageUrl,
+                  fit: BoxFit.cover,
+                  placeholder: const Center(
+                    child: Icon(
+                      Icons.inventory_2_outlined,
+                      size: 40,
+                      color: Color(0xFF9A9A9A),
+                    ),
                   ),
                 ),
               ),

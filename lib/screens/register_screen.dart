@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
+import '../state/app_state.dart';
 import '../utils/app_routes.dart';
 import 'home_screen.dart';
 
@@ -24,21 +25,47 @@ class _RegisterScreenState extends State<RegisterScreen> {
   static const Color _noticeBorder = Color(0xFFE0D9CE);
 
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _loading = false;
 
   @override
   void dispose() {
     _nameController.dispose();
+    _emailController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _handleRegister() {
-    // TODO: Wire real registration API
+  Future<void> _handleRegister() async {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
+    final password = _passwordController.text;
+    if (name.isEmpty || email.isEmpty || phone.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Lengkapi semua data terlebih dahulu')),
+      );
+      return;
+    }
+    setState(() => _loading = true);
+    final error = await AppState.instance.register(
+      fullName: name,
+      email: email,
+      whatsappNumber: phone,
+      password: password,
+      role: 'customer',
+    );
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
     Navigator.of(context).pushAndRemoveUntil(
       AppRoutes.pushSmooth(const HomeScreen()),
       (route) => false,
@@ -46,7 +73,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _handleGoogleRegister() {
-    // TODO: Implement Google sign-up
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Daftar dengan Google akan segera hadir')),
     );
@@ -80,6 +106,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       controller: _nameController,
                       hint: 'Nama Anda',
                       keyboardType: TextInputType.name,
+                    ),
+                    const SizedBox(height: 16),
+                    _buildFieldLabel('Email'),
+                    const SizedBox(height: 8),
+                    _buildTextField(
+                      controller: _emailController,
+                      hint: 'nama@email.com',
+                      keyboardType: TextInputType.emailAddress,
                     ),
                     const SizedBox(height: 16),
                     _buildFieldLabel('Nomor WhatsApp'),
@@ -336,18 +370,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
           color: _primaryButton,
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
-            onTap: _handleRegister,
+            onTap: _loading ? null : _handleRegister,
             borderRadius: BorderRadius.circular(16),
-            child: const Center(
-              child: Text(
-                'Buat akun',
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 20 / 14,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
+            child: Center(
+              child: _loading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation(Colors.white),
+                      ),
+                    )
+                  : const Text(
+                      'Buat akun',
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 20 / 14,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
             ),
           ),
         ),

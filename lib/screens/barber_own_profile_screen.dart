@@ -1,7 +1,13 @@
-import 'package:flutter/material.dart';
+﻿import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../services/cloudinary_service.dart';
+import '../services/firestore_service.dart';
 import '../state/app_state.dart';
 import '../utils/app_routes.dart';
+import '../widgets/app_image.dart';
 import 'chat_screen.dart';
 import 'live_tracking_screen.dart';
 import 'login_screen.dart';
@@ -25,7 +31,6 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
   static const Color _button = Color(0xFF6B6B6B);
   static const Color _star = Color(0xFFF59E0B);
   static const Color _upcomingDot = Color(0xFF6F8062);
-  static const Color _completedDot = Color(0xFFA8A099);
 
   static const BoxDecoration _cardDecoration = BoxDecoration(
     color: _surface,
@@ -72,17 +77,17 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: double.infinity,
-                height: 140,
-                decoration: BoxDecoration(
-                  color: item.tintColor,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.content_cut,
-                  size: 36,
-                  color: Color(0x661C1917),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 160,
+                  child: item.imageUrl.isNotEmpty
+                      ? AppImage(
+                          source: item.imageUrl,
+                          placeholder: _imageFallback(),
+                        )
+                      : _imageFallback(),
                 ),
               ),
               const SizedBox(height: 10),
@@ -117,31 +122,44 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
     );
 
     if (shouldDelete == true) {
-      AppState.instance.removePortfolioItem(item.id);
+      await AppState.instance.removePortfolioItem(item.id);
     }
   }
 
-  void _handleOpenRoute() {
+  static Widget _imageFallback() {
+    return Container(
+      color: const Color(0xFFE0D9CE),
+      alignment: Alignment.center,
+      child: const Icon(Icons.content_cut, size: 36, color: Color(0x661C1917)),
+    );
+  }
+
+  void _handleOpenRoute(ActiveOrder order) {
     Navigator.of(context).push(
       AppRoutes.pushSmooth(
-        const LiveTrackingScreen(
+        LiveTrackingScreen(
           destinationLabel: 'Lokasi Pelanggan',
           isBarberView: true,
-          items: [(name: '1x Premium Gentleman Cut', price: 'Rp 90.000')],
+          items: order.items,
         ),
       ),
     );
   }
 
-  void _handleChatCustomer() {
+  void _handleChatCustomer(ActiveOrder order) {
     Navigator.of(context).push(
       AppRoutes.pushSmooth(
-        const ChatScreen(currentUserRole: 'barber', peerName: 'Bima Arya'),
+        ChatScreen(
+          currentUserRole: 'barber',
+          peerName: order.customerId.isNotEmpty ? 'Pelanggan' : 'Pelanggan',
+        ),
       ),
     );
   }
 
-  void _handleLogout() {
+  Future<void> _handleLogout() async {
+    await AppState.instance.logout();
+    if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       AppRoutes.pushSmooth(const LoginScreen()),
       (route) => false,
@@ -152,14 +170,26 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _background,
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [_buildCoverAndHeader(), _buildAgendaSection()],
+      body: ListenableBuilder(
+        listenable: AppState.instance,
+        builder: (context, _) {
+          return ListView(
+            padding: EdgeInsets.zero,
+            children: [_buildCoverAndHeader(), _buildAgendaSection()],
+          );
+        },
       ),
     );
   }
 
   Widget _buildCoverAndHeader() {
+    final state = AppState.instance;
+    final name = state.customerName.isNotEmpty ? state.customerName : 'Barber';
+    final specialty = state.barberSpecialty.isNotEmpty ? state.barberSpecialty : 'Barber';
+    final rating = state.barberRatingAvg > 0 ? state.barberRatingAvg.toStringAsFixed(1) : '5.0';
+    final reviews = state.barberReviewCount;
+    final experience = state.barberExperienceYears;
+
     return Container(
       color: _profileSurface,
       child: Column(
@@ -169,11 +199,12 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
             height: 150,
             width: double.infinity,
             color: const Color(0xFF3A3A3A),
-            child: const Center(
-              child: Icon(
-                Icons.content_cut,
-                size: 44,
-                color: Color(0x33FFFFFF),
+            child: AppImage(
+              source: state.barberCoverImageUrl.isNotEmpty
+                  ? state.barberCoverImageUrl
+                  : defaultBarberCoverAsset,
+              placeholder: const Center(
+                child: Icon(Icons.content_cut, size: 44, color: Color(0x33FFFFFF)),
               ),
             ),
           ),
@@ -200,30 +231,38 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
                           ),
                         ],
                       ),
-                      child: const Icon(
-                        Icons.person,
-                        size: 38,
-                        color: Color(0xFFA8A099),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: AppImage(
+                          source: state.avatarUrl.isNotEmpty
+                              ? state.avatarUrl
+                              : defaultBarberProfileAsset,
+                          placeholder: const Icon(
+                            Icons.person,
+                            size: 38,
+                            color: Color(0xFFA8A099),
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 14),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Barber Rizky',
-                            style: TextStyle(
+                            name,
+                            style: const TextStyle(
                               fontFamily: 'serif',
                               fontSize: 20,
                               fontWeight: FontWeight.w400,
                               color: _primaryText,
                             ),
                           ),
-                          SizedBox(height: 4),
+                          const SizedBox(height: 4),
                           Text(
-                            'Dreadlock & Classic Specialist',
-                            style: TextStyle(
+                            specialty,
+                            style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w400,
                               color: _mutedText,
@@ -239,17 +278,18 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _buildBadge(
-                      icon: Icons.check,
-                      iconColor: _primaryText,
-                      label: 'Hygienic Certified',
-                    ),
+                    if (state.barberIsHygienicCertified)
+                      _buildBadge(
+                        icon: Icons.check,
+                        iconColor: _primaryText,
+                        label: 'Hygienic Certified',
+                      ),
                     _buildBadge(
                       icon: Icons.star_rounded,
                       iconColor: _star,
-                      label: '4.9 \u00B7 25 ulasan',
+                      label: '$rating · $reviews ulasan',
                     ),
-                    _buildBadge(label: '3 thn pengalaman'),
+                    _buildBadge(label: '$experience thn pengalaman'),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -264,11 +304,7 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
     );
   }
 
-  Widget _buildBadge({
-    IconData? icon,
-    Color? iconColor,
-    required String label,
-  }) {
+  Widget _buildBadge({IconData? icon, Color? iconColor, required String label}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -335,12 +371,12 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
                 onTap: _handleAddPortfolio,
-                child: Center(
+                child: const Center(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: const [
+                      children: [
                         Icon(Icons.add, size: 15, color: _mutedText),
                         SizedBox(width: 4),
                         Text(
@@ -364,51 +400,47 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
   }
 
   Widget _buildPortfolioGrid() {
-    return ListenableBuilder(
-      listenable: AppState.instance,
-      builder: (context, _) {
-        final items = AppState.instance.barberPortfolio;
-        if (items.isEmpty) {
-          return Container(
-            height: 120,
-            width: double.infinity,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF5F2ED),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE0D9CE), width: 1),
-            ),
-            child: const Text(
-              'Belum ada portofolio. Tambahkan hasil potongan Anda.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Color(0xFF78716C)),
-            ),
-          );
-        }
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 8,
-            childAspectRatio: 1.0,
-          ),
-          itemCount: items.length,
-          itemBuilder: (context, index) {
-            final item = items[index];
-            return _PortfolioTile(
-              item: item,
-              onTap: () => _previewPortfolioItem(item),
-            );
-          },
+    final items = AppState.instance.barberPortfolio;
+    if (items.isEmpty) {
+      return Container(
+        height: 120,
+        width: double.infinity,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF5F2ED),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE0D9CE), width: 1),
+        ),
+        child: const Text(
+          'Belum ada portofolio. Tambahkan hasil potongan Anda.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, color: Color(0xFF78716C)),
+        ),
+      );
+    }
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: 1.0,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return _PortfolioTile(
+          item: item,
+          onTap: () => _previewPortfolioItem(item),
         );
       },
     );
   }
 
   Widget _buildAgendaSection() {
+    final active = AppState.instance.activeOrder;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
@@ -448,9 +480,10 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          _buildUpcomingCard(),
-          const SizedBox(height: 12),
-          _buildCompletedCard(),
+          if (active != null)
+            _buildUpcomingCard(active)
+          else
+            _buildEmptyAgendaCard(),
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
@@ -482,7 +515,19 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
     );
   }
 
-  Widget _buildUpcomingCard() {
+  Widget _buildEmptyAgendaCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration,
+      child: const Text(
+        'Belum ada booking aktif saat ini.',
+        style: TextStyle(fontSize: 13, color: _mutedText),
+      ),
+    );
+  }
+
+  Widget _buildUpcomingCard(ActiveOrder order) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -509,9 +554,9 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
                   ),
                 ],
               ),
-              const Text(
-                'Hari ini, 10.30',
-                style: TextStyle(
+              Text(
+                order.timeSlot ?? '-',
+                style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: _primaryText,
@@ -520,18 +565,18 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          const Text(
-            'Bima Arya',
-            style: TextStyle(
+          Text(
+            order.serviceName,
+            style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
               color: _primaryText,
             ),
           ),
           const SizedBox(height: 2),
-          const Text(
-            'Premium Gentleman Cut',
-            style: TextStyle(
+          Text(
+            order.dateLabel ?? '-',
+            style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w400,
               color: _mutedText,
@@ -540,7 +585,7 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
           const SizedBox(height: 12),
           const Divider(height: 1, thickness: 1, color: _rule),
           const SizedBox(height: 12),
-          const _LocationRow(address: 'Jl. Kemang Raya No. 18, Bangka'),
+          const _LocationRow(address: 'Lokasi pelanggan (lihat detail pesanan)'),
           const SizedBox(height: 14),
           Row(
             children: [
@@ -552,7 +597,7 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
                     borderRadius: BorderRadius.circular(12),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: _handleOpenRoute,
+                      onTap: () => _handleOpenRoute(order),
                       child: const Center(
                         child: Text(
                           'Buka rute tujuan',
@@ -581,7 +626,7 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
                     ),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: _handleChatCustomer,
+                      onTap: () => _handleChatCustomer(order),
                       child: const Center(
                         child: Text(
                           'Chat Pelanggan',
@@ -604,77 +649,11 @@ class _BarberOwnProfileScreenState extends State<BarberOwnProfileScreen> {
       ),
     );
   }
-
-  Widget _buildCompletedCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  _StatusDot(color: _completedDot),
-                  SizedBox(width: 6),
-                  Text(
-                    'SELESAI',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.6,
-                      color: _mutedText,
-                    ),
-                  ),
-                ],
-              ),
-              const Text(
-                'Sabtu, 26 September 2026',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _primaryText,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Farhan Akbar',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: _primaryText,
-            ),
-          ),
-          const SizedBox(height: 2),
-          const Text(
-            'Skin Fade + Beard Trim',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              color: _mutedText,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1, thickness: 1, color: _rule),
-          const SizedBox(height: 12),
-          const _LocationRow(address: 'Jl. Cipete Dalam No. 7, Cipete'),
-        ],
-      ),
-    );
-  }
 }
 
 class _StatusDot extends StatelessWidget {
   const _StatusDot({required this.color});
-
   final Color color;
-
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -687,18 +666,12 @@ class _StatusDot extends StatelessWidget {
 
 class _LocationRow extends StatelessWidget {
   const _LocationRow({required this.address});
-
   final String address;
-
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Icon(
-          Icons.location_on_outlined,
-          size: 15,
-          color: Color(0xFF78716C),
-        ),
+        const Icon(Icons.location_on_outlined, size: 15, color: Color(0xFF78716C)),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
@@ -730,13 +703,6 @@ class _AddPortfolioSheetState extends State<_AddPortfolioSheet> {
   static const Color _fieldFill = Color(0xFFFAFAF7);
   static const Color _button = Color(0xFF6B6B6B);
 
-  static const List<Color> _previewTones = [
-    Color(0xFFF5F2ED),
-    Color(0xFFEDE4D8),
-    Color(0xFFE3D8C8),
-    Color(0xFFD8CBB8),
-  ];
-
   static const List<String> _styleOptions = [
     'Fade',
     'Classic',
@@ -746,7 +712,8 @@ class _AddPortfolioSheetState extends State<_AddPortfolioSheet> {
 
   late final TextEditingController _titleController;
   String _selectedStyle = 'Fade';
-  int _toneIndex = 0;
+  XFile? _pickedImage;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -760,17 +727,41 @@ class _AddPortfolioSheetState extends State<_AddPortfolioSheet> {
     super.dispose();
   }
 
-  void _handleSave() {
-    final messenger = ScaffoldMessenger.of(context);
+  Future<void> _pickImage() async {
+    final picker = ImagePicker();
+    final file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    if (file == null || !mounted) return;
+    setState(() => _pickedImage = file);
+  }
+
+  Future<void> _handleSave() async {
     final title = _titleController.text.trim();
-    AppState.instance.addPortfolioItem(
+    if (_pickedImage == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih foto portofolio terlebih dahulu')),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final url = await CloudinaryService.instance.uploadImage(_pickedImage!);
+    if (!mounted) return;
+    if (url == null) {
+      setState(() => _saving = false);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Gagal mengunggah foto. Periksa konfigurasi Cloudinary.')),
+      );
+      return;
+    }
+    await AppState.instance.addPortfolioItem(
       PortfolioItem(
-        id: 'portfolio-${DateTime.now().microsecondsSinceEpoch}',
+        id: '',
         title: title.isEmpty ? 'Gaya Rambut Baru' : title,
         styleTag: _selectedStyle,
-        tintColor: _previewTones[_toneIndex],
+        imageUrl: url,
       ),
     );
+    if (!mounted) return;
     Navigator.of(context).pop();
     messenger.showSnackBar(
       const SnackBar(content: Text('Portofolio berhasil ditambahkan')),
@@ -825,59 +816,49 @@ class _AddPortfolioSheetState extends State<_AddPortfolioSheet> {
                 ),
                 const SizedBox(height: 18),
                 GestureDetector(
-                  onTap: () {
-                    // TODO: Integrate image_picker and upload to database
-                    setState(() {
-                      _toneIndex = (_toneIndex + 1) % _previewTones.length;
-                    });
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
+                  onTap: _saving ? null : _pickImage,
+                  child: Container(
                     width: double.infinity,
-                    height: 120,
+                    height: 140,
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: _previewTones[_toneIndex],
+                      color: const Color(0xFFF5F2ED),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: _border, width: 1.3),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.add_photo_alternate_outlined,
-                          size: 32,
-                          color: _mutedText,
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Ketuk untuk pilih foto',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: _mutedText,
+                    child: _pickedImage == null
+                        ? const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.add_photo_alternate_outlined, size: 32, color: _mutedText),
+                              SizedBox(height: 8),
+                              Text(
+                                'Ketuk untuk pilih foto',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: _mutedText),
+                              ),
+                            ],
+                          )
+                        : FutureBuilder<Uint8List>(
+                            future: _pickedImage!.readAsBytes(),
+                            builder: (context, snapshot) {
+                              if (!snapshot.hasData) {
+                                return const Center(
+                                  child: SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  ),
+                                );
+                              }
+                              return Image.memory(snapshot.data!, fit: BoxFit.cover);
+                            },
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Pratinjau warna ${_toneIndex + 1}/4',
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w400,
-                            color: Color(0xFFA1988E),
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
                 const SizedBox(height: 18),
                 const Text(
                   'Judul Portofolio',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: _primaryText,
-                  ),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _primaryText),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -885,45 +866,30 @@ class _AddPortfolioSheetState extends State<_AddPortfolioSheet> {
                   style: const TextStyle(fontSize: 13, color: _primaryText),
                   decoration: InputDecoration(
                     hintText: 'Contoh: Low Taper Fade',
-                    hintStyle: const TextStyle(
-                      fontSize: 13,
-                      color: Color(0xFFA1988E),
-                    ),
+                    hintStyle: const TextStyle(fontSize: 13, color: Color(0xFFA1988E)),
                     filled: true,
                     fillColor: _fieldFill,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: _border, width: 1.2),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: _primaryText,
-                        width: 1.2,
-                      ),
+                      borderSide: const BorderSide(color: _primaryText, width: 1.2),
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
                 const Text(
                   'Kategori Gaya',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: _primaryText,
-                  ),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _primaryText),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: _styleOptions
-                      .map((style) => _buildStyleChip(style))
-                      .toList(),
+                  children: _styleOptions.map((style) => _buildStyleChip(style)).toList(),
                 ),
                 const SizedBox(height: 22),
                 SizedBox(
@@ -934,16 +900,25 @@ class _AddPortfolioSheetState extends State<_AddPortfolioSheet> {
                     borderRadius: BorderRadius.circular(16),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      onTap: _handleSave,
-                      child: const Center(
-                        child: Text(
-                          'Simpan Portofolio',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
+                      onTap: _saving ? null : _handleSave,
+                      child: Center(
+                        child: _saving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation(Colors.white),
+                                ),
+                              )
+                            : const Text(
+                                'Simpan ke Portofolio',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -959,11 +934,7 @@ class _AddPortfolioSheetState extends State<_AddPortfolioSheet> {
   Widget _buildStyleChip(String style) {
     final isSelected = _selectedStyle == style;
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedStyle = style;
-        });
-      },
+      onTap: () => setState(() => _selectedStyle = style),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -1002,20 +973,23 @@ class _PortfolioTile extends StatelessWidget {
       child: Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: item.tintColor,
+          color: const Color(0xFFE0D9CE),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFE0D9CE), width: 1),
         ),
         child: Stack(
           children: [
-            const Positioned.fill(
-              child: Center(
-                child: Icon(
-                  Icons.content_cut,
-                  size: 26,
-                  color: Color(0x661C1917),
-                ),
-              ),
+            Positioned.fill(
+              child: item.imageUrl.isNotEmpty
+                  ? AppImage(
+                      source: item.imageUrl,
+                      placeholder: const Center(
+                        child: Icon(Icons.content_cut, size: 26, color: Color(0x661C1917)),
+                      ),
+                    )
+                  : const Center(
+                      child: Icon(Icons.content_cut, size: 26, color: Color(0x661C1917)),
+                    ),
             ),
             Positioned(
               left: 0,

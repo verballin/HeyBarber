@@ -1,6 +1,10 @@
+﻿import 'dart:async';
 import 'dart:ui' show Color;
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+
+import '../services/firestore_service.dart';
 
 String formatRupiah(int amount) {
   final digits = amount.abs().toString();
@@ -28,6 +32,8 @@ class ProductItem {
     required this.category,
     required this.bpom,
     this.brand = 'BarberCo',
+    this.imageUrl = '',
+    this.images = const <String>[],
   });
 
   final String id;
@@ -41,19 +47,18 @@ class ProductItem {
   final String category;
   final String bpom;
   final String brand;
+  final String imageUrl;
+  final List<String> images;
 
   String get priceLabel => formatRupiah(price);
-
   String get originalPriceLabel => formatRupiah(originalPrice);
-
   String get primaryVariant => variants.isEmpty ? '-' : variants.first;
-
   List<({String label, String value})> get specs => [
-    (label: 'Ukuran Bersih', value: sizeLabel),
-    (label: 'Kategori', value: category),
-    (label: 'Brand', value: brand),
-    (label: 'BPOM', value: bpom),
-  ];
+        (label: 'Ukuran Bersih', value: sizeLabel),
+        (label: 'Kategori', value: category),
+        (label: 'Brand', value: brand),
+        (label: 'BPOM', value: bpom),
+      ];
 }
 
 class SelectedProductItem {
@@ -75,6 +80,7 @@ class HairstyleService {
     required this.rating,
     required this.duration,
     required this.description,
+    this.imageUrl = '',
   });
 
   final String id;
@@ -84,6 +90,7 @@ class HairstyleService {
   final String rating;
   final String duration;
   final String description;
+  final String imageUrl;
 }
 
 class BarberItem {
@@ -96,8 +103,15 @@ class BarberItem {
     required this.distanceLabel,
     required this.availability,
     required this.startingPrice,
+    this.id = '',
+    this.isHygienicCertified = true,
+    this.experienceYears = 0,
+    this.plateNumber = '',
+    this.coverImageUrl = '',
+    this.avatarUrl = '',
   });
 
+  final String id;
   final String name;
   final String specialty;
   final double rating;
@@ -106,16 +120,22 @@ class BarberItem {
   final String distanceLabel;
   final String availability;
   final int startingPrice;
+  final bool isHygienicCertified;
+  final int experienceYears;
+  final String plateNumber;
+  final String coverImageUrl;
+  final String avatarUrl;
 
   String get ratingLabel => rating.toStringAsFixed(1);
-
   String get reviewsLabel => '($reviews)';
-
   String get startingPriceLabel => 'Mulai ${formatRupiah(startingPrice)}';
 }
 
 class ActiveOrder {
   const ActiveOrder({
+    this.orderId = '',
+    this.customerId = '',
+    this.barberId,
     this.barberName,
     this.dateLabel,
     this.timeSlot,
@@ -124,8 +144,12 @@ class ActiveOrder {
     required this.totalFormatted,
     required this.paymentMethod,
     required this.createdAt,
+    this.status = 'ongoing',
   });
 
+  final String orderId;
+  final String customerId;
+  final String? barberId;
   final String? barberName;
   final String? dateLabel;
   final String? timeSlot;
@@ -134,6 +158,10 @@ class ActiveOrder {
   final String totalFormatted;
   final String paymentMethod;
   final DateTime createdAt;
+  final String status;
+
+  bool get isOngoing =>
+      status != 'completed' && status != 'cancelled' && status.isNotEmpty;
 }
 
 class ChatMessage {
@@ -155,12 +183,14 @@ class PortfolioItem {
     required this.id,
     required this.title,
     required this.styleTag,
-    required this.tintColor,
+    this.imageUrl = '',
+    this.tintColor = const Color(0xFFD8CBB8),
   });
 
   final String id;
   final String title;
   final String styleTag;
+  final String imageUrl;
   final Color tintColor;
 }
 
@@ -169,294 +199,389 @@ class AppState extends ChangeNotifier {
 
   static final AppState instance = AppState._();
 
-  String customerName = 'Rico';
+  final FirestoreService _fs = FirestoreService.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  bool _isInitializing = true;
+  String? lastInitError;
+
+  String? userId;
+  String? userEmail;
+  String userRole = 'customer';
+  String customerName = '';
   String addressLabel = 'Rumah';
-  String addressDetail = 'Jl. Jamin Ginting No. 18, Padang Bulan, Medan';
-  String addressLandmark = 'pagar kayu cokelat';
+  String addressDetail = '';
+  String addressLandmark = '';
+  String whatsappNumber = '';
+  String avatarUrl = '';
 
-  final List<PortfolioItem> _barberPortfolio = [
-    const PortfolioItem(
-      id: 'portfolio-1',
-      title: 'Low Taper Fade',
-      styleTag: 'Fade',
-      tintColor: Color(0xFFD8CBB8),
-    ),
-    const PortfolioItem(
-      id: 'portfolio-2',
-      title: 'Classic Side Part',
-      styleTag: 'Classic',
-      tintColor: Color(0xFFC8C3B8),
-    ),
-    const PortfolioItem(
-      id: 'portfolio-3',
-      title: 'Textured Crop',
-      styleTag: 'Fade',
-      tintColor: Color(0xFFDED3C4),
-    ),
-    const PortfolioItem(
-      id: 'portfolio-4',
-      title: 'Crown Braids',
-      styleTag: 'Dreadlocks',
-      tintColor: Color(0xFFBCB4A6),
-    ),
-    const PortfolioItem(
-      id: 'portfolio-5',
-      title: 'Soft Wave Perm',
-      styleTag: 'Perm',
-      tintColor: Color(0xFFE0D9CE),
-    ),
-    const PortfolioItem(
-      id: 'portfolio-6',
-      title: 'Mid Fade Pompadour',
-      styleTag: 'Fade',
-      tintColor: Color(0xFFCFC3B2),
-    ),
-  ];
+  // barber profile fields (for logged-in barber)
+  String barberSpecialty = 'Barber';
+  int barberExperienceYears = 0;
+  bool barberIsHygienicCertified = false;
+  String barberPlateNumber = '';
+  String barberCoverImageUrl = '';
+  double barberRatingAvg = 0.0;
+  int barberReviewCount = 0;
 
-  static const List<HairstyleService> _services = [
-    HairstyleService(
-      id: 'premium-gentleman-cut',
-      name: 'Premium Gentleman Cut',
-      priceLabel: 'Rp 90.000 - 110.000',
-      basePrice: 90000,
-      rating: '4.9',
-      duration: '60\u201375 menit',
-      description:
-          'Potongan premium dengan konsultasi menyeluruh, presisi gunting, '
-          'dan finishing styling yang rapi untuk tampilan profesional '
-          'sepanjang hari.',
-    ),
-    HairstyleService(
-      id: 'gentleman-cut',
-      name: 'Gentleman Cut',
-      priceLabel: 'Rp 70.000',
-      basePrice: 70000,
-      rating: '4.9',
-      duration: '45\u201360 menit',
-      description:
-          'Potongan klasik yang bersih dan mudah ditata, disesuaikan dengan '
-          'bentuk wajah untuk gaya rapi sehari-hari.',
-    ),
-    HairstyleService(
-      id: 'skin-fade-beard-trim',
-      name: 'Skin Fade + Beard Trim',
-      priceLabel: 'Rp 120.000',
-      basePrice: 120000,
-      rating: '4.9',
-      duration: '60 menit',
-      description:
-          'Fade halus bertingkat dipadukan perapian jenggot, menghasilkan '
-          'garis rahang tegas dan tampilan maskulin yang terawat.',
-    ),
-    HairstyleService(
-      id: 'dreadlocks',
-      name: 'Dreadlocks',
-      priceLabel: 'Rp 350.000',
-      basePrice: 350000,
-      rating: '4.8',
-      duration: '120\u2013150 menit',
-      description:
-          'Pembentukan dreadlock rapi dengan teknik penguncian bertahap, '
-          'dirancang agar nyaman, kuat, dan konsisten dengan karakter Anda.',
-    ),
-    HairstyleService(
-      id: 'perm-hair',
-      name: 'Perm Hair',
-      priceLabel: 'Rp 250.000',
-      basePrice: 250000,
-      rating: '4.9',
-      duration: '90\u2013120 menit',
-      description:
-          'Perm dengan hasil gelombang natural dan volume seimbang, ditata '
-          'bersama styling akhir agar terlihat lembut tanpa berlebihan.',
-    ),
-    HairstyleService(
-      id: 'hair-coloring-treatment',
-      name: 'Hair Coloring & Treatment',
-      priceLabel: 'Rp 200.000',
-      basePrice: 200000,
-      rating: '4.8',
-      duration: '90 menit',
-      description:
-          'Pewarnaan rambut dengan sentuhan perawatan, membantu meratakan '
-          'warna sekaligus menjaga kelembutan dan kilau rambut.',
-    ),
-  ];
-
-  static const List<BarberItem> _barbers = [
-    BarberItem(
-      name: 'Barber Rizky',
-      specialty: 'Dreadlock & Classic Specialist',
-      rating: 4.9,
-      reviews: 25,
-      distanceKm: 1.2,
-      distanceLabel: '1,2 km',
-      availability: 'Tersedia 10.00',
-      startingPrice: 90000,
-    ),
-    BarberItem(
-      name: 'Barber Rizal',
-      specialty: 'Classic Specialist',
-      rating: 4.0,
-      reviews: 12,
-      distanceKm: 1.5,
-      distanceLabel: '1,5 km',
-      availability: 'Tersedia 11.00',
-      startingPrice: 90000,
-    ),
-    BarberItem(
-      name: 'Barber Udin',
-      specialty: 'Dreadlock & Classic Specialist',
-      rating: 4.8,
-      reviews: 19,
-      distanceKm: 2.2,
-      distanceLabel: '2,2 km',
-      availability: 'Tersedia 13.00',
-      startingPrice: 90000,
-    ),
-    BarberItem(
-      name: 'Barber Agus',
-      specialty: 'Fade & Classic Specialist',
-      rating: 4.5,
-      reviews: 28,
-      distanceKm: 4.4,
-      distanceLabel: '4,4 km',
-      availability: 'Tersedia 12.00',
-      startingPrice: 90000,
-    ),
-  ];
-
-  static const List<ProductItem> _products = [
-    ProductItem(
-      id: 'clay-pomade-matte',
-      name: 'Clay Pomade Matte',
-      price: 85000,
-      originalPrice: 105000,
-      discountLabel: '-19%',
-      description:
-          'Formula berbasis lilin alami memberikan ketahanan yang fleksibel '
-          'sepanjang hari tanpa membuat rambut kaku. Cocok untuk gaya undercut, '
-          'pompadour, dan textured look. Mudah dibersihkan dengan air.',
-      variants: ['Medium Hold', 'Strong Hold', 'Light Hold'],
-      sizeLabel: '100g',
-      category: 'Pomade',
-      bpom: 'NA18220401235',
-    ),
-    ProductItem(
-      id: 'sea-salt-texture-spray',
-      name: 'Sea Salt Texture Spray',
-      price: 75000,
-      originalPrice: 90000,
-      discountLabel: '-17%',
-      description:
-          'Butiran garam laut alami memberi tekstur pantai yang ringan dan '
-          'tahan lama. Menambah volume tanpa rasa lengket, ideal untuk rambut '
-          'pendek maupun medium.',
-      variants: ['100 ml', '200 ml', 'Natural Wave'],
-      sizeLabel: '200 ml',
-      category: 'Texture Spray',
-      bpom: 'NA18230502187',
-    ),
-    ProductItem(
-      id: 'cedarwood-beard-oil',
-      name: 'Cedarwood Beard Oil',
-      price: 95000,
-      originalPrice: 115000,
-      discountLabel: '-17%',
-      description:
-          'Campuran minyak cedarwood dan jojoba melembapkan jenggot, mengurangi '
-          'gatal, dan meninggalkan aroma kayu yang hangat dan maskulin.',
-      variants: ['Cedarwood', 'Sandalwood'],
-      sizeLabel: '30ml',
-      category: 'Beard Oil',
-      bpom: 'NA18220103391',
-    ),
-    ProductItem(
-      id: 'water-based-pomade-shine',
-      name: 'Water-Based Pomade Shine',
-      price: 80000,
-      originalPrice: 95000,
-      discountLabel: '-16%',
-      description:
-          'Pomade berbasis air dengan kilau premium yang mudah ditata ulang. '
-          'Tidak meninggalkan residu dan cukup dibilas dengan air hangat.',
-      variants: ['High Shine', 'Medium Shine'],
-      sizeLabel: '100g',
-      category: 'Pomade',
-      bpom: 'NA18220601442',
-    ),
-    ProductItem(
-      id: 'cooling-mint-hair-shampoo',
-      name: 'Cooling Mint Hair Shampoo',
-      price: 65000,
-      originalPrice: 80000,
-      discountLabel: '-19%',
-      description:
-          'Shampoo dengan mint dan tea tree yang menyegarkan kulit kepala, '
-          'membantu mengurangi ketombe, dan menjaga akar rambut tetap bersih.',
-      variants: ['250 ml', '500 ml', 'Anti-Dandruff'],
-      sizeLabel: '500 ml',
-      category: 'Shampoo',
-      bpom: 'NA18230701904',
-    ),
-    ProductItem(
-      id: 'ginseng-hair-tonic',
-      name: 'Ginseng Hair Tonic',
-      price: 70000,
-      originalPrice: 85000,
-      discountLabel: '-18%',
-      description:
-          'Toner ginseng yang merangsang sirkulasi kulit kepala dan memperkuat '
-          'akar rambut. Ringan, tidak berminyak, dan cocok untuk pemakaian harian.',
-      variants: ['100 ml', '150 ml', 'Scalp Care'],
-      sizeLabel: '150 ml',
-      category: 'Hair Tonic',
-      bpom: 'NA18230802756',
-    ),
-  ];
-
-  final List<ChatMessage> _chatMessages = [
-    const ChatMessage(
-      senderRole: 'barber',
-      senderName: 'Barber Rizky',
-      text: 'Halo kak, saya sudah berangkat ke lokasi ya.',
-      timeLabel: '10:15',
-    ),
-    const ChatMessage(
-      senderRole: 'customer',
-      senderName: 'Bima Arya',
-      text: 'Siap bang, patokan pagar kayu cokelat.',
-      timeLabel: '10:17',
-    ),
-  ];
-
-  final Set<String> _bookedSlots = {
-    'Barber Rizky|Sel 23 Sep|09:00',
-    'Barber Rizky|Sel 23 Sep|11:00',
-    'Barber Rizal|Sel 23 Sep|10:00',
-  };
-
+  List<PortfolioItem> _barberPortfolio = [];
+  List<HairstyleService> _services = [];
+  List<ProductItem> _products = [];
+  List<BarberItem> _barbers = [];
   ActiveOrder? _activeOrder;
+  List<ActiveOrder> _bookingHistory = [];
+
+  StreamSubscription? _userSub;
+  StreamSubscription? _portfolioSub;
+  StreamSubscription? _servicesSub;
+  StreamSubscription? _productsSub;
+  StreamSubscription? _barbersSub;
+  StreamSubscription? _activeOrderSub;
+  StreamSubscription? _activeOrderBarberSub;
+  StreamSubscription? _bookingHistorySub;
+  StreamSubscription<List<ChatMessage>>? _chatSub;
+  StreamSubscription<User?>? _authSub;
+
+  List<ChatMessage> _chatMessages = [];
 
   List<ProductItem> get products => _products;
-
   List<HairstyleService> get services => _services;
-
   List<BarberItem> get barbers => _barbers;
-
   ActiveOrder? get activeOrder => _activeOrder;
-
+  List<ActiveOrder> get bookingHistory => List.unmodifiable(_bookingHistory);
   List<ChatMessage> get chatMessages => List.unmodifiable(_chatMessages);
+  List<PortfolioItem> get barberPortfolio => List.unmodifiable(_barberPortfolio);
 
-  List<PortfolioItem> get barberPortfolio =>
-      List.unmodifiable(_barberPortfolio);
+  bool get isInitializing => _isInitializing;
+  bool get isLoggedIn => _auth.currentUser != null;
+  bool get isBarber => userRole == 'barber';
+  User? get firebaseUser => _auth.currentUser;
 
-  void updateCustomerProfile({
+  Future<void> initialize() async {
+    _isInitializing = true;
+    lastInitError = null;
+    notifyListeners();
+    try {
+      _bindCatalog();
+      await _refreshCatalogIfEmpty();
+      _authSub?.cancel();
+      _authSub = _auth.authStateChanges().listen((user) async {
+        try {
+          if (user == null) {
+            _clearSession();
+            notifyListeners();
+            return;
+          }
+          await _bindUser(user.uid);
+        } catch (e, st) {
+          debugPrint('authStateChanges handler failed: $e');
+          debugPrint('$st');
+        }
+      });
+      final current = _auth.currentUser;
+      if (current != null) {
+        try {
+          await _bindUser(current.uid);
+        } catch (e, st) {
+          debugPrint('bind current user failed: $e');
+          debugPrint('$st');
+          lastInitError = e.toString();
+        }
+      }
+    } catch (e, st) {
+      debugPrint('AppState.initialize failed: $e');
+      debugPrint('$st');
+      lastInitError = e.toString();
+    } finally {
+      _isInitializing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _refreshCatalogIfEmpty() async {
+    if (_services.isEmpty) {
+      try {
+        final items = await _fs.fetchServices();
+        if (items.isNotEmpty) {
+          _services = items;
+          notifyListeners();
+        }
+      } catch (e, st) {
+        debugPrint('fetchServices fallback failed: $e');
+        debugPrint('$st');
+      }
+    }
+    if (_products.isEmpty) {
+      try {
+        final items = await _fs.fetchProducts();
+        if (items.isNotEmpty) {
+          _products = items;
+          notifyListeners();
+        }
+      } catch (e, st) {
+        debugPrint('fetchProducts fallback failed: $e');
+        debugPrint('$st');
+      }
+    }
+    if (_barbers.isEmpty) {
+      try {
+        final items = await _fs.fetchBarbers();
+        if (items.isNotEmpty) {
+          _barbers = items;
+          notifyListeners();
+        }
+      } catch (e, st) {
+        debugPrint('fetchBarbers fallback failed: $e');
+        debugPrint('$st');
+      }
+    }
+  }
+
+  void _bindCatalog() {
+    _servicesSub?.cancel();
+    _productsSub?.cancel();
+    _barbersSub?.cancel();
+    _servicesSub = _fs.streamServices().listen((items) {
+      _services = items;
+      notifyListeners();
+    }, onError: (e, st) {
+      debugPrint('streamServices error: $e');
+      debugPrint('$st');
+    });
+    _productsSub = _fs.streamProducts().listen((items) {
+      _products = items;
+      notifyListeners();
+    }, onError: (e, st) {
+      debugPrint('streamProducts error: $e');
+      debugPrint('$st');
+    });
+    _barbersSub = _fs.streamBarbers().listen((items) {
+      _barbers = items;
+      notifyListeners();
+    }, onError: (e, st) {
+      debugPrint('streamBarbers error: $e');
+      debugPrint('$st');
+    });
+  }
+
+  Future<void> _bindUser(String uid) async {
+    _userSub?.cancel();
+    _activeOrderSub?.cancel();
+    _activeOrderBarberSub?.cancel();
+    _bookingHistorySub?.cancel();
+    _portfolioSub?.cancel();
+    userId = uid;
+    _userSub = _fs.watchUser(uid).listen((data) async {
+      if (data == null) return;
+      userRole = (data['role'] as String?) ?? 'customer';
+      customerName = (data['fullName'] as String?) ?? '';
+      addressLabel = (data['addressLabel'] as String?) ?? 'Rumah';
+      addressDetail = (data['addressDetail'] as String?) ?? '';
+      addressLandmark = (data['addressLandmark'] as String?) ?? '';
+      whatsappNumber = (data['whatsappNumber'] as String?) ?? '';
+      avatarUrl = (data['avatarUrl'] as String?) ?? '';
+      userEmail = (data['email'] as String?) ?? _auth.currentUser?.email;
+      barberSpecialty = (data['specialty'] as String?) ?? 'Barber';
+      barberExperienceYears = (data['experienceYears'] is num)
+          ? (data['experienceYears'] as num).toInt()
+          : 0;
+      barberIsHygienicCertified = data['isHygienicCertified'] == true;
+      barberPlateNumber = (data['plateNumber'] as String?) ?? '';
+      barberCoverImageUrl = (data['coverImageUrl'] as String?) ?? '';
+      barberRatingAvg = (data['ratingAvg'] is num)
+          ? (data['ratingAvg'] as num).toDouble()
+          : 0.0;
+      barberReviewCount = (data['reviewCount'] is num)
+          ? (data['reviewCount'] as num).toInt()
+          : 0;
+      notifyListeners();
+    }, onError: (e, st) {
+      debugPrint('watchUser error: $e');
+      debugPrint('$st');
+    });
+    _bindActiveOrder(uid);
+    _bindBookingHistory(uid);
+    _bindPortfolio(uid);
+  }
+
+  void _bindPortfolio(String uid) {
+    _portfolioSub?.cancel();
+    _portfolioSub = _fs.streamBarberPortfolio(uid).listen((items) {
+      _barberPortfolio = items;
+      notifyListeners();
+    }, onError: (e, st) {
+      debugPrint('streamBarberPortfolio error: $e');
+      debugPrint('$st');
+    });
+  }
+
+  void _bindBookingHistory(String uid) {
+    _bookingHistorySub?.cancel();
+    _bookingHistorySub = _fs.streamOrdersForUser(uid).listen((orders) {
+      _bookingHistory = orders;
+      notifyListeners();
+    }, onError: (e, st) {
+      debugPrint('streamOrdersForUser error: $e');
+      debugPrint('$st');
+    });
+  }
+
+  void _bindActiveOrder(String uid) {
+    _activeOrderSub?.cancel();
+    _activeOrderBarberSub?.cancel();
+    _activeOrderSub = _fs.streamActiveOrderForUser(uid).listen((order) {
+      if (userRole != 'barber') {
+        _activeOrder = order;
+        _bindChatForActiveOrder();
+        notifyListeners();
+      }
+    }, onError: (e, st) {
+      debugPrint('streamActiveOrderForUser error: $e');
+      debugPrint('$st');
+    });
+    _activeOrderBarberSub = _fs.streamActiveOrderForBarber(uid).listen((order) {
+      if (userRole == 'barber') {
+        _activeOrder = order;
+        _bindChatForActiveOrder();
+        notifyListeners();
+      }
+    }, onError: (e, st) {
+      debugPrint('streamActiveOrderForBarber error: $e');
+      debugPrint('$st');
+    });
+  }
+
+  void _bindChatForActiveOrder() {
+    _chatSub?.cancel();
+    _chatMessages = [];
+    final orderId = _activeOrder?.orderId;
+    if (orderId == null || orderId.isEmpty) return;
+    _chatSub = _fs.streamOrderMessages(orderId).listen((msgs) {
+      _chatMessages = msgs;
+      notifyListeners();
+    }, onError: (e, st) {
+      debugPrint('streamOrderMessages error: $e');
+      debugPrint('$st');
+    });
+  }
+
+  void _clearSession() {
+    _userSub?.cancel();
+    _activeOrderSub?.cancel();
+    _activeOrderBarberSub?.cancel();
+    _bookingHistorySub?.cancel();
+    _portfolioSub?.cancel();
+    _chatSub?.cancel();
+    userId = null;
+    userEmail = null;
+    userRole = 'customer';
+    customerName = '';
+    addressLabel = 'Rumah';
+    addressDetail = '';
+    addressLandmark = '';
+    whatsappNumber = '';
+    avatarUrl = '';
+    barberSpecialty = 'Barber';
+    barberExperienceYears = 0;
+    barberIsHygienicCertified = false;
+    barberPlateNumber = '';
+    barberCoverImageUrl = '';
+    barberRatingAvg = 0.0;
+    barberReviewCount = 0;
+    _barberPortfolio = [];
+    _activeOrder = null;
+    _bookingHistory = [];
+    _chatMessages = [];
+  }
+
+  Future<String?> login({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final cred = await _fs.loginWithEmail(email: email, password: password);
+      final data = await _fs.fetchUser(cred.user!.uid);
+      userRole = (data?['role'] as String?) ?? 'customer';
+      await _bindUser(cred.user!.uid);
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _authMessage(e);
+    } catch (e) {
+      debugPrint('login failed: $e');
+      return 'Gagal masuk. Periksa koneksi Anda.';
+    }
+  }
+
+  Future<String?> register({
+    required String fullName,
+    required String email,
+    required String whatsappNumber,
+    required String password,
+    String role = 'customer',
+  }) async {
+    try {
+      final cred = await _fs.registerWithEmail(
+        fullName: fullName,
+        email: email,
+        password: password,
+        whatsappNumber: whatsappNumber,
+        role: role,
+      );
+      userRole = role;
+      await _bindUser(cred.user!.uid);
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _authMessage(e);
+    } catch (e) {
+      debugPrint('register failed: $e');
+      return 'Gagal mendaftar. Periksa koneksi Anda.';
+    }
+  }
+
+  Future<void> logout() async {
+    try {
+      await _fs.logout();
+    } catch (e) {
+      debugPrint('logout failed: $e');
+    }
+    _clearSession();
+    notifyListeners();
+  }
+
+  String _authMessage(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Email atau kata sandi salah.';
+      case 'email-already-in-use':
+        return 'Email sudah terdaftar.';
+      case 'invalid-email':
+        return 'Format email tidak valid.';
+      case 'weak-password':
+        return 'Kata sandi terlalu lemah.';
+      case 'network-request-failed':
+        return 'Koneksi jaringan bermasalah.';
+      default:
+        return 'Terjadi kesalahan. Coba lagi.';
+    }
+  }
+
+  Future<void> updateCustomerProfile({
     required String customerName,
     required String addressLabel,
     required String addressDetail,
     required String addressLandmark,
-  }) {
+  }) async {
+    final uid = userId ?? _auth.currentUser?.uid;
+    if (uid == null) return;
+    await _fs.updateCustomerProfile(
+      uid: uid,
+      fullName: customerName,
+      addressLabel: addressLabel,
+      addressDetail: addressDetail,
+      addressLandmark: addressLandmark,
+    );
     this.customerName = customerName.trim();
     this.addressLabel = addressLabel.trim();
     this.addressDetail = addressDetail.trim();
@@ -464,14 +589,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addPortfolioItem(PortfolioItem item) {
-    _barberPortfolio.add(item);
-    notifyListeners();
+  Future<void> addPortfolioItem(PortfolioItem item) async {
+    final uid = userId ?? _auth.currentUser?.uid;
+    if (uid == null) return;
+    await _fs.addPortfolioItem(
+      barberUid: uid,
+      title: item.title,
+      styleTag: item.styleTag,
+      imageUrl: item.imageUrl,
+    );
   }
 
-  void removePortfolioItem(String id) {
-    _barberPortfolio.removeWhere((item) => item.id == id);
-    notifyListeners();
+  Future<void> removePortfolioItem(String id) async {
+    final uid = userId ?? _auth.currentUser?.uid;
+    if (uid == null) return;
+    await _fs.deletePortfolioItem(barberUid: uid, portfolioId: id);
+  }
+
+  Stream<List<PortfolioItem>> watchPortfolio(String barberUid) {
+    return _fs.streamBarberPortfolio(barberUid);
   }
 
   void setActiveOrder(ActiveOrder order) {
@@ -479,56 +615,110 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool isSlotAvailable(String barberName, String dateLabel, String timeSlot) {
-    return !_bookedSlots.contains('$barberName|$dateLabel|$timeSlot');
+  Future<bool> isSlotAvailable(String barberName, String dateLabel, String timeSlot) async {
+    // barberName here is used as display name in old code; prefer id when available
+    final barber = _barbers.where((b) => b.name == barberName).toList();
+    final barberId = barber.isNotEmpty && barber.first.id.isNotEmpty
+        ? barber.first.id
+        : barberName; // fallback to name for legacy
+    return _fs.isSlotAvailable(barberId, dateLabel, timeSlot);
   }
 
-  void bookSlot(String barberName, String dateLabel, String timeSlot) {
-    _bookedSlots.add('$barberName|$dateLabel|$timeSlot');
-    notifyListeners();
+  Future<bool> isSlotAvailableById(String barberId, String dateLabel, String timeSlot) {
+    return _fs.isSlotAvailable(barberId, dateLabel, timeSlot);
   }
 
-  void releaseSlot(String barberName, String dateLabel, String timeSlot) {
-    _bookedSlots.remove('$barberName|$dateLabel|$timeSlot');
-    notifyListeners();
+  Future<String?> createOrder({
+    required String? barberId,
+    required String? barberName,
+    required String? serviceName,
+    required int servicePrice,
+    required String? dateLabel,
+    required String? timeSlot,
+    required List<SelectedProductItem> products,
+    required String deliveryMethod,
+    required String paymentMethod,
+    required int subtotal,
+    required int shippingFee,
+    required int totalAmount,
+  }) async {
+    final uid = userId ?? _auth.currentUser?.uid;
+    if (uid == null) return 'Anda belum masuk.';
+    try {
+      await _fs.createOrder(
+        customerId: uid,
+        barberId: barberId,
+        barberName: barberName,
+        serviceName: serviceName,
+        servicePrice: servicePrice,
+        scheduledDate: dateLabel,
+        scheduledTime: timeSlot,
+        products: products
+            .map((p) => {
+                  'productId': p.product.id,
+                  'name': p.product.name,
+                  'brand': p.product.brand,
+                  'selectedVariant': p.selectedVariant,
+                  'unitPrice': p.product.price,
+                })
+            .toList(),
+        deliveryMethod: deliveryMethod,
+        paymentMethod: paymentMethod,
+        subtotal: subtotal,
+        shippingFee: shippingFee,
+        totalAmount: totalAmount,
+        addressSnapshot: {
+          'label': addressLabel,
+          'detail': addressDetail,
+          'landmark': addressLandmark,
+          'customerName': customerName,
+        },
+      );
+      return null;
+    } on StateError catch (e) {
+      return e.message;
+    } catch (e) {
+      debugPrint('createOrder failed: $e');
+      return 'Gagal membuat pesanan. Coba lagi.';
+    }
   }
 
-  void cancelActiveOrder() {
-    final ActiveOrder? order = _activeOrder;
-    if (order != null &&
-        order.barberName != null &&
-        order.dateLabel != null &&
-        order.timeSlot != null) {
-      releaseSlot(order.barberName!, order.dateLabel!, order.timeSlot!);
+  Future<void> cancelActiveOrder() async {
+    final order = _activeOrder;
+    if (order == null || order.orderId.isEmpty) {
+      _activeOrder = null;
+      notifyListeners();
+      return;
     }
     _activeOrder = null;
     notifyListeners();
+    try {
+      await _fs.cancelOrder(
+        orderId: order.orderId,
+        barberId: order.barberId,
+        scheduledDate: order.dateLabel,
+        scheduledTime: order.timeSlot,
+      );
+    } catch (_) {
+      _activeOrder = order;
+      notifyListeners();
+      rethrow;
+    }
   }
 
-  void sendMessage({
+  Future<void> sendMessage({
     required String senderRole,
     required String senderName,
     required String text,
-  }) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) {
-      return;
-    }
-    _chatMessages.add(
-      ChatMessage(
-        senderRole: senderRole,
-        senderName: senderName,
-        text: trimmed,
-        timeLabel: _currentTimeLabel(),
-      ),
+  }) async {
+    final order = _activeOrder;
+    final uid = userId ?? _auth.currentUser?.uid;
+    if (order == null || order.orderId.isEmpty || uid == null) return;
+    await _fs.sendOrderMessage(
+      orderId: order.orderId,
+      senderId: uid,
+      senderRole: senderRole,
+      text: text,
     );
-    notifyListeners();
-  }
-
-  String _currentTimeLabel() {
-    final now = DateTime.now();
-    final hour = now.hour.toString().padLeft(2, '0');
-    final minute = now.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
   }
 }

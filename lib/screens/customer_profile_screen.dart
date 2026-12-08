@@ -4,6 +4,7 @@ import '../state/app_state.dart';
 import '../utils/app_routes.dart';
 import 'barber_list_screen.dart';
 import 'catalog_screen.dart';
+import 'live_tracking_screen.dart';
 import 'login_screen.dart';
 
 class CustomerProfileScreen extends StatelessWidget {
@@ -27,33 +28,6 @@ class CustomerProfileScreen extends StatelessWidget {
     _NavItem(label: 'Profil', icon: Icons.person_outline),
   ];
 
-  static const List<_Booking> _bookings = [
-    _Booking(
-      barber: 'Barber Rizky',
-      status: 'Akan datang',
-      upcoming: true,
-      service: 'Premium Gentleman Cut',
-      date: '22 September 2026 \u00B7 10.00',
-      price: 'Rp 150.000',
-    ),
-    _Booking(
-      barber: 'Barber Dani',
-      status: 'Selesai',
-      upcoming: false,
-      service: 'Skin Fade + Beard Trim',
-      date: '10 Agustus 2026 \u00B7 14.30',
-      price: 'Rp 180.000',
-    ),
-    _Booking(
-      barber: 'Barber Hendra',
-      status: 'Selesai',
-      upcoming: false,
-      service: 'Classic Gentleman Cut',
-      date: '18 Juli 2026 \u00B7 09.00',
-      price: 'Rp 130.000',
-    ),
-  ];
-
   void _openEditProfileSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
@@ -63,7 +37,9 @@ class CustomerProfileScreen extends StatelessWidget {
     );
   }
 
-  void _handleLogout(BuildContext context) {
+  Future<void> _handleLogout(BuildContext context) async {
+    await AppState.instance.logout();
+    if (!context.mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       AppRoutes.pushSmooth(const LoginScreen()),
       (route) => false,
@@ -197,9 +173,11 @@ class CustomerProfileScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        '+62 812 3456 7890',
-                        style: TextStyle(
+                      Text(
+                        AppState.instance.whatsappNumber.isNotEmpty
+                            ? AppState.instance.whatsappNumber
+                            : (AppState.instance.userEmail ?? '-'),
+                        style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w400,
                           color: _mutedText,
@@ -329,75 +307,110 @@ class CustomerProfileScreen extends StatelessWidget {
     return Container(
       color: _background,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'AKTIVITAS',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.2,
-              color: _eyebrow,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+      child: AnimatedBuilder(
+        animation: AppState.instance,
+        builder: (context, _) {
+          final orders = [...AppState.instance.bookingHistory];
+          orders.sort((a, b) {
+            if (a.isOngoing != b.isOngoing) return a.isOngoing ? -1 : 1;
+            return b.createdAt.compareTo(a.createdAt);
+          });
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Riwayat booking',
+              const Text(
+                'AKTIVITAS',
                 style: TextStyle(
-                  fontFamily: 'serif',
-                  fontSize: 22,
-                  fontWeight: FontWeight.w400,
-                  color: _primaryText,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.2,
+                  color: _eyebrow,
                 ),
               ),
-              Text(
-                '3 booking',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  color: _mutedText,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          for (var i = 0; i < _bookings.length; i++) ...[
-            _BookingCard(booking: _bookings[i]),
-            if (i != _bookings.length - 1) const SizedBox(height: 12),
-          ],
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: Material(
-              color: _surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: const BorderSide(color: _cardBorder, width: 1.3),
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => _handleLogout(context),
-                child: const Center(
-                  child: Text(
-                    'Keluar dari akun',
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  const Text(
+                    'Riwayat booking',
                     style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                      fontFamily: 'serif',
+                      fontSize: 22,
+                      fontWeight: FontWeight.w400,
                       color: _primaryText,
+                    ),
+                  ),
+                  Text(
+                    '${orders.length} booking',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      color: _mutedText,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (orders.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Belum ada riwayat booking.',
+                    style: TextStyle(fontSize: 12, color: _mutedText),
+                  ),
+                )
+              else
+                for (var i = 0; i < orders.length; i++) ...[
+                  _BookingCard(
+                    order: orders[i],
+                    onTap: () => _handleBookingTap(context, orders[i]),
+                  ),
+                  if (i != orders.length - 1) const SizedBox(height: 12),
+                ],
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: Material(
+                  color: _surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: const BorderSide(color: _cardBorder, width: 1.3),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _handleLogout(context),
+                    child: const Center(
+                      child: Text(
+                        'Keluar',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: _primaryText,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _handleBookingTap(BuildContext context, ActiveOrder order) {
+    if (!order.isOngoing) return;
+    AppState.instance.setActiveOrder(order);
+    Navigator.of(context).push(
+      AppRoutes.pushSmooth(
+        LiveTrackingScreen(
+          barberName: order.barberName ?? 'Barber',
+          items: order.items,
+        ),
       ),
     );
   }
@@ -643,9 +656,10 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
 }
 
 class _BookingCard extends StatelessWidget {
-  const _BookingCard({required this.booking});
+  const _BookingCard({required this.order, this.onTap});
 
-  final _Booking booking;
+  final ActiveOrder order;
+  final VoidCallback? onTap;
 
   static const Color _primaryText = Color(0xFF1C1917);
   static const Color _mutedText = Color(0xFF78716C);
@@ -654,99 +668,149 @@ class _BookingCard extends StatelessWidget {
   static const Color _rule = Color(0xFFE8E2D9);
   static const Color _completedPill = Color(0xFFF0ECE5);
 
+  String get _statusLabel {
+    switch (order.status) {
+      case 'completed':
+        return 'Selesai';
+      case 'cancelled':
+        return 'Dibatalkan';
+      case 'pending':
+        return 'Menunggu';
+      case 'confirmed':
+        return 'Dikonfirmasi';
+      case 'on_the_way':
+        return 'Di jalan';
+      case 'in_progress':
+        return 'Sedang berlangsung';
+      case 'ongoing':
+      default:
+        return 'Berlangsung';
+    }
+  }
+
+  String get _dateLabel {
+    final date = order.dateLabel?.trim() ?? '';
+    final time = order.timeSlot?.trim() ?? '';
+    if (date.isEmpty && time.isEmpty) return 'Jadwal belum ditentukan';
+    if (date.isEmpty) return time;
+    if (time.isEmpty) return date;
+    return '$date \u00B7 $time';
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    final isOngoing = order.isOngoing;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _cardBorder, width: 1.3),
-        boxShadow: const [
-          BoxShadow(
-            color: Color.fromRGBO(0, 0, 0, 0.06),
-            blurRadius: 10,
-            offset: Offset(0, 3),
+        onTap: isOngoing ? onTap : null,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _cardBorder, width: 1.3),
+            boxShadow: const [
+              BoxShadow(
+                color: Color.fromRGBO(0, 0, 0, 0.06),
+                blurRadius: 10,
+                offset: Offset(0, 3),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  booking.barber,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      order.barberName?.isNotEmpty == true
+                          ? order.barberName!
+                          : 'Pesanan',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: _primaryText,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isOngoing ? _primaryText : _completedPill,
+                      borderRadius: BorderRadius.circular(50),
+                    ),
+                    child: Text(
+                      _statusLabel,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: isOngoing ? Colors.white : _mutedText,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                order.serviceName,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
+                  color: _mutedText,
+                ),
+              ),
+              if (isOngoing) ...[
+                const SizedBox(height: 6),
+                const Text(
+                  'Ketuk untuk lihat live tracking',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
                     color: _primaryText,
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: booking.upcoming ? _primaryText : _completedPill,
-                  borderRadius: BorderRadius.circular(50),
-                ),
-                child: Text(
-                  booking.status,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: booking.upcoming ? Colors.white : _mutedText,
+              ],
+              const SizedBox(height: 12),
+              const Divider(height: 1, thickness: 1, color: _rule),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _dateLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w400,
+                        color: _eyebrow,
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Text(
+                    order.totalFormatted,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: _primaryText,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            booking.service,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              color: _mutedText,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1, thickness: 1, color: _rule),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  booking.date,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w400,
-                    color: _eyebrow,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                booking.price,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: _primaryText,
-                ),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -811,23 +875,6 @@ class _BottomNavItem extends StatelessWidget {
   }
 }
 
-class _Booking {
-  const _Booking({
-    required this.barber,
-    required this.status,
-    required this.upcoming,
-    required this.service,
-    required this.date,
-    required this.price,
-  });
-
-  final String barber;
-  final String status;
-  final bool upcoming;
-  final String service;
-  final String date;
-  final String price;
-}
 
 class _NavItem {
   const _NavItem({required this.label, required this.icon});

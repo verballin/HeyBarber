@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
 import '../utils/app_routes.dart';
+import '../widgets/app_image.dart';
 import 'barber_list_screen.dart';
 
 class HairstyleDetailScreen extends StatelessWidget {
@@ -19,6 +20,7 @@ class HairstyleDetailScreen extends StatelessWidget {
         'Anda inginkan, menyesuaikannya dengan bentuk wajah, lalu '
         'menyelesaikan potongan dengan detail dan styling yang tahan '
         'sepanjang hari.',
+    this.imageUrl = '',
   });
 
   final String title;
@@ -28,6 +30,7 @@ class HairstyleDetailScreen extends StatelessWidget {
   final String bookingCount;
   final String duration;
   final String description;
+  final String imageUrl;
 
   static const Color _background = Color(0xFFFAFAF7);
   static const Color _primaryText = Color(0xFF1C1917);
@@ -66,6 +69,7 @@ class HairstyleDetailScreen extends StatelessWidget {
       rating: rating,
       duration: duration,
       description: description,
+      imageUrl: imageUrl,
     );
     Navigator.of(
       context,
@@ -113,11 +117,15 @@ class HairstyleDetailScreen extends StatelessWidget {
         children: [
           Container(
             color: const Color(0xFFD6D6D6),
-            child: const Center(
-              child: Icon(
-                Icons.content_cut,
-                size: 72,
-                color: Color(0xFF8A8A8A),
+            child: AppImage(
+              source: imageUrl,
+              fit: BoxFit.cover,
+              placeholder: const Center(
+                child: Icon(
+                  Icons.content_cut,
+                  size: 72,
+                  color: Color(0xFF8A8A8A),
+                ),
               ),
             ),
           ),

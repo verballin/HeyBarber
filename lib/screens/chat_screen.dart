@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
 
@@ -39,27 +39,23 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   String get _senderName =>
-      widget.currentUserRole == 'customer' ? 'Bima Arya' : 'Barber Rizky';
+      widget.currentUserRole == 'customer' ? 'Pelanggan' : 'Barber';
 
-  void _sendMessage() {
+  Future<void> _sendMessage() async {
     final text = _controller.text.trim();
-    if (text.isEmpty) {
-      return;
-    }
-    AppState.instance.sendMessage(
+    if (text.isEmpty) return;
+    _controller.clear();
+    await AppState.instance.sendMessage(
       senderRole: widget.currentUserRole,
       senderName: _senderName,
       text: text,
     );
-    _controller.clear();
     _scrollToBottom();
   }
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollController.hasClients) {
-        return;
-      }
+      if (!_scrollController.hasClients) return;
       _scrollController.animateTo(
         _scrollController.position.maxScrollExtent,
         duration: const Duration(milliseconds: 220),
@@ -82,6 +78,15 @@ class _ChatScreenState extends State<ChatScreen> {
                 animation: AppState.instance,
                 builder: (context, _) {
                   final messages = AppState.instance.chatMessages;
+                  if (messages.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        'Belum ada pesan. Mulai percakapan.',
+                        style: TextStyle(fontSize: 13, color: _mutedText),
+                      ),
+                    );
+                  }
+                  WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
                   return ListView.builder(
                     controller: _scrollController,
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
@@ -118,11 +123,7 @@ class _ChatScreenState extends State<ChatScreen> {
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: _handleBack,
-                child: const Icon(
-                  Icons.arrow_back_rounded,
-                  size: 20,
-                  color: _primaryText,
-                ),
+                child: const Icon(Icons.arrow_back_rounded, size: 20, color: _primaryText),
               ),
             ),
           ),
@@ -163,9 +164,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
-        crossAxisAlignment: mine
-            ? CrossAxisAlignment.end
-            : CrossAxisAlignment.start,
+        crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
           if (!mine) ...[
             Padding(
@@ -181,9 +180,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ],
           Container(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.72,
-            ),
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.72),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: mine ? _primaryText : _surface,
@@ -248,26 +245,17 @@ class _ChatScreenState extends State<ChatScreen> {
                     style: const TextStyle(fontSize: 13, color: _primaryText),
                     decoration: InputDecoration(
                       hintText: 'Tulis pesan...',
-                      hintStyle: const TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFFA1988E),
-                      ),
+                      hintStyle: const TextStyle(fontSize: 13, color: Color(0xFFA1988E)),
                       filled: true,
                       fillColor: _surface,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: const BorderSide(color: _border, width: 1),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: _primaryText,
-                          width: 1.2,
-                        ),
+                        borderSide: const BorderSide(color: _primaryText, width: 1.2),
                       ),
                     ),
                   ),
@@ -283,11 +271,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
                     onTap: _sendMessage,
-                    child: const Icon(
-                      Icons.send_rounded,
-                      size: 20,
-                      color: Colors.white,
-                    ),
+                    child: const Icon(Icons.send_rounded, size: 20, color: Colors.white),
                   ),
                 ),
               ),
